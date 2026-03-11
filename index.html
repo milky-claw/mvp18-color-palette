@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Color Palette Generator</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; min-height: 100vh; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 20px; color: #2d3436; }
+        .palette { display: flex; flex-wrap: wrap; gap: 0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .color { flex: 1; min-width: 120px; height: 150px; display: flex; flex-direction: column; justify-content: flex-end; padding: 15px; cursor: pointer; transition: flex 0.2s; }
+        .color:hover { flex: 1.5; }
+        .color-info { background: rgba(0,0,0,0.3); color: #fff; padding: 8px; border-radius: 6px; font-size: 12px; font-family: monospace; }
+        .color-hex { font-weight: bold; margin-bottom: 4px; }
+        .btn-group { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; }
+        button { padding: 12px 24px; background: #fff; color: #333; border: 2px solid #ddd; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+        button:hover { background: #333; color: #fff; border-color: #333; }
+        button.primary { background: #6c5ce7; color: #fff; border-color: #6c5ce7; }
+        button.primary:hover { background: #5b4cdb; }
+        .formats { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .formats h3 { margin-bottom: 15px; font-size: 16px; }
+        .format-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+        .format-row label { min-width: 80px; font-weight: 500; color: #666; }
+        .format-row code { background: #f0f0f0; padding: 8px 12px; border-radius: 6px; font-family: monospace; font-size: 13px; flex: 1; }
+        .format-row button { padding: 6px 12px; font-size: 12px; }
+        .saved { margin-top: 20px; }
+        .saved h3 { margin-bottom: 10px; font-size: 14px; color: #666; }
+        .saved-palettes { display: flex; flex-wrap: wrap; gap: 10px; }
+        .saved-palette { display: flex; border-radius: 8px; overflow: hidden; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .saved-color { width: 30px; height: 30px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 Color Palette Generator</h1>
+        <div class="palette" id="palette"></div>
+        <div class="btn-group">
+            <button class="primary" onclick="generatePalette()">Generate Random</button>
+            <button onclick="lockColor()">Lock First Color</button>
+            <button onclick="savePalette()">Save Palette</button>
+            <button onclick="exportCSS()">Export CSS</button>
+        </div>
+        <div class="formats" id="formats" style="display:none;">
+            <h3>Export Formats</h3>
+            <div class="format-row">
+                <label>CSS</label>
+                <code id="cssOutput">--color-1: #xxxxxx;</code>
+                <button onclick="copyFormat('cssOutput')">Copy</button>
+            </div>
+            <div class="format-row">
+                <label>JSON</label>
+                <code id="jsonOutput">["#xxxxxx", ...]</code>
+                <button onclick="copyFormat('jsonOutput')">Copy</button>
+            </div>
+            <div class="format-row">
+                <label>Tailwind</label>
+                <code id="twOutput">colors: { primary: '#xxxxxx', ... }</code>
+                <button onclick="copyFormat('twOutput')">Copy</button>
+            </div>
+        </div>
+        <div class="saved" id="savedSection" style="display:none;">
+            <h3>Saved Palettes</h3>
+            <div class="saved-palettes" id="savedPalettes"></div>
+        </div>
+    </div>
+    <script>
+        let colors = [];
+        let locked = [false, false, false, false, false];
+
+        function randomColor() {
+            const h = Math.floor(Math.random() * 360);
+            const s = 50 + Math.floor(Math.random() * 40);
+            const l = 40 + Math.floor(Math.random() * 30);
+            return hslToHex(h, s, l);
+        }
+
+        function hslToHex(h, s, l) {
+            l /= 100;
+            const a = s * Math.min(l, 1 - l) / 100;
+            const f = n => {
+                const k = (n + h / 30) % 12;
+                const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+                return Math.round(255 * color).toString(16).padStart(2, '0');
+            };
+            return `#${f(0)}${f(8)}${f(4)}`;
+        }
+
+        function generatePalette() {
+            colors = [];
+            for (let i = 0; i < 5; i++) {
+                if (locked[i] && colors.length > 0) {
+                    colors.push(colors[colors.length - 1]);
+                } else {
+                    colors.push(randomColor());
+                }
+            }
+            renderPalette();
+            updateFormats();
+        }
+
+        function renderPalette() {
+            const palette = document.getElementById('palette');
+            palette.innerHTML = colors.map((c, i) => `
+                <div class="color" style="background: ${c}" onclick="copyColor('${c}')">
+                    <div class="color-info">
+                        <div class="color-hex">${c}</div>
+                        <div>${locked[i] ? '🔒' : 'Click to copy'}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function lockColor() {
+            locked[0] = !locked[0];
+            generatePalette();
+        }
+
+        function copyColor(color) {
+            navigator.clipboard.writeText(color);
+            alert('Copied: ' + color);
+        }
+
+        function updateFormats() {
+            document.getElementById('formats').style.display = 'block';
+            
+            const cssVars = colors.map((c, i) => `--color-${i + 1}: ${c};`).join('\n');
+            document.getElementById('cssOutput').textContent = cssVars;
+            
+            document.getElementById('jsonOutput').textContent = JSON.stringify(colors);
+            
+            const twObj = colors.reduce((acc, c, i) => {
+                acc[['primary', 'secondary', 'accent', 'dark', 'light'][i] || `color${i}`] = c;
+                return acc;
+            }, {});
+            document.getElementById('twOutput').textContent = `colors: ${JSON.stringify(twObj, null, 2)}`;
+        }
+
+        function copyFormat(id) {
+            navigator.clipboard.writeText(document.getElementById(id).textContent);
+        }
+
+        function savePalette() {
+            const saved = JSON.parse(localStorage.getItem('palettes') || '[]');
+            saved.push(colors);
+            if (saved.length > 10) saved.shift();
+            localStorage.setItem('palettes', JSON.stringify(saved));
+            renderSaved();
+        }
+
+        function renderSaved() {
+            const saved = JSON.parse(localStorage.getItem('palettes') || '[]');
+            if (saved.length === 0) return;
+            
+            document.getElementById('savedSection').style.display = 'block';
+            document.getElementById('savedPalettes').innerHTML = saved.map(p => `
+                <div class="saved-palette" onclick="loadPalette(${JSON.stringify(p).replace(/"/g, '&quot;')})">
+                    ${p.map(c => `<div class="saved-color" style="background: ${c}"></div>`).join('')}
+                </div>
+            `).join('');
+        }
+
+        function loadPalette(p) {
+            colors = p;
+            renderPalette();
+            updateFormats();
+        }
+
+        function exportCSS() {
+            updateFormats();
+        }
+
+        // Init
+        generatePalette();
+        renderSaved();
+    </script>
+</body>
+</html>
